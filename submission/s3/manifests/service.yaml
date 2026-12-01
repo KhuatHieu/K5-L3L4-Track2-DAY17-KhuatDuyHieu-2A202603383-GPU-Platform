@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: resnet18-infer
+  labels:
+    app: resnet18-infer
+spec:
+  type: ClusterIP
+  selector:
+    app: resnet18-infer
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

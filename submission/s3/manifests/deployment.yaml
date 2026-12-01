@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: resnet18-infer
+  labels:
+    app: resnet18-infer
+    tier: gpu-serving
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: resnet18-infer
+  template:
+    metadata:
+      labels:
+        app: resnet18-infer
+    spec:
+      nodeSelector:
+        accelerator: nvidia-l4
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Exists"
+          effect: "NoSchedule"
+      # Đảm bảo 2 replica nằm trên 2 GPU node khác nhau để đạt HA thực sự
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: resnet18-infer
+      containers:
+        - name: infer-server
+          image: logix-vn/resnet18-infer:fp16-v1
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: PRECISION
+              value: "fp16"
+            - name: MAX_BATCH_SIZE
+              value: "64"
+            - name: MAX_WAIT_MS
+              value: "15"
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+              nvidia.com/gpu: 1
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+              nvidia.com/gpu: 1
+          # Bảo vệ quá trình khởi tạo + load weights + warmup FP16 (tối đa 60s)
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 12
+          # Chỉ nhận traffic sau khi model đã load lên VRAM và chạy xong 1 batch warmup
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            periodSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 10
+            failureThreshold: 3

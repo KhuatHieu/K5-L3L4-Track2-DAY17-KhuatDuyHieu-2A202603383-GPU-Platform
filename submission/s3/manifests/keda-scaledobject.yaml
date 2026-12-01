@@ -1,0 +1,35 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: resnet18-infer-scaler
+spec:
+  scaleTargetRef:
+    name: resnet18-infer
+  pollingInterval: 5
+  minReplicaCount: 1
+  maxReplicaCount: 2
+  # Với minReplicaCount=1, scale-down 2->1 do HPA stabilizationWindowSeconds quyết định
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+  triggers:
+    # Pre-scale replica thứ 2 (HA) trước khung giờ cao điểm 18:30-22:30 (4h/ngày)
+    - type: cron
+      metadata:
+        timezone: Asia/Ho_Chi_Minh
+        start: "30 18 * * *"
+        end: "30 22 * * *"
+        desiredReplicas: "2"
+    # Dự phòng nếu có tải bất thường ngoài khung giờ cao điểm
+    - type: prometheus
+      metadata:
+        serverAddress: http://prometheus-operated.monitoring:9090
+        metricName: parcel_infer_queue_depth
+        threshold: "25"
+        query: sum(parcel_infer_queue_depth)
