@@ -1,0 +1,36 @@
+{
+  "w": "w1",
+  "mode": "processes",
+  "seconds": {
+    "1": 1.4362049369956367,
+    "2": 0.740272383991396,
+    "4": 0.44969279400538653,
+    "8": 0.3411620309925638
+  },
+  "time": 1796130253.064038,
+  "fingerprint": {
+    "python": "3.15.2",
+    "os": "Linux 7.3.6-300.fc45.x86_64",
+    "machine": "x86_64",
+    "cpu_count": 22,
+    "node_hash": "54c6293e3687",
+    "time": 1796130253.0641277,
+    "nvidia_smi": {
+      "name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+      "driver": "620.73.04",
+      "memory": "8188 MiB",
+      "uuid_hash": "a98d371ca86f"
+    },
+    "torch": "2.15.0+cu132",
+    "torch_cuda": "13.2",
+    "torch_hip": null,
+    "cuda_available": true,
+    "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "capability": [
+      8,
+      9
+    ],
+    "cudnn": 92600,
+    "mps_available": false
+  }
+}
