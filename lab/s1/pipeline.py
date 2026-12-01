@@ -19,8 +19,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import torchvision
-import torchvision.transforms as T
-from PIL import Image
 
 from lab.common import DATA
 
@@ -32,17 +30,33 @@ MEAN, STD = (0.491, 0.482, 0.447), (0.247, 0.243, 0.262)
 
 
 class ParcelImages(torch.utils.data.Dataset):
+    """Returns the raw 32x32 uint8 HWC image. Resize + normalise happen on the GPU
+    (see gpu_preprocess), batched, instead of per image with PIL on the CPU."""
     def __init__(self, split: str):
         d = np.load(DATA / "cifar10k.npz")
-        self.x, self.y = d[f"x_{split}"], d[f"y_{split}"]
-        self.tf = T.Compose([T.ToTensor(), T.Normalize(MEAN, STD)])
+        self.x = torch.from_numpy(d[f"x_{split}"])          # N,32,32,3 uint8
+        self.y = torch.from_numpy(d[f"y_{split}"]).long()
 
     def __len__(self):
         return len(self.y)
 
     def __getitem__(self, i):
-        img = Image.fromarray(self.x[i]).resize((IMAGE_SIZE, IMAGE_SIZE), Image.BILINEAR)
-        return self.tf(img), int(self.y[i])
+        return self.x[i], self.y[i]
+
+
+_MEAN_STD: dict = {}
+
+
+def gpu_preprocess(x: torch.Tensor) -> torch.Tensor:
+    """uint8 NHWC 32x32 on device -> float NCHW 64x64, normalised (same as ToTensor+Normalize)."""
+    key = x.device
+    if key not in _MEAN_STD:
+        _MEAN_STD[key] = (torch.tensor(MEAN, device=x.device).view(1, 3, 1, 1),
+                          torch.tensor(STD, device=x.device).view(1, 3, 1, 1))
+    mean, std = _MEAN_STD[key]
+    x = x.permute(0, 3, 1, 2).float().div_(255)
+    x = F.interpolate(x, size=(IMAGE_SIZE, IMAGE_SIZE), mode="bilinear", align_corners=False)
+    return (x - mean) / std
 
 
 def build_model() -> torch.nn.Module:
@@ -68,6 +82,7 @@ def train_one_epoch(model, opt, loader, device) -> list[float]:
     losses = []
     for step, (x, y) in enumerate(loader):
         x, y = x.to(device), y.to(device)
+        x = gpu_preprocess(x)
         loss = F.cross_entropy(model(x), y)
         opt.zero_grad()
         loss.backward()
@@ -84,4 +99,4 @@ def prepare_for_inference(model, device):
 
 @torch.no_grad()
 def infer_step(model, x):
-    return model(x)
+    return model(gpu_preprocess(x))
